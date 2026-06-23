@@ -1,0 +1,214 @@
+{% extends "base.html" %}
+{% block title %}Collecter des leads{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center mb-4">
+  <div>
+    <h4 class="mb-0 fw-bold">Collecter des leads</h4>
+    <p class="text-muted mb-0 small">Sources : OpenStreetMap (gratuit) ou Google Places (API key requise)</p>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-white border-0 fw-semibold">
+        <i class="bi bi-search"></i> Nouvelle collecte
+      </div>
+      <div class="card-body">
+        <div class="mb-3">
+          <label class="form-label fw-semibold small">Catégorie d'entreprise</label>
+          <select id="categorySelect" class="form-select">
+            {% for cat in categories %}
+            <option value="{{ cat }}">{{ cat }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold small">Ville / Zone</label>
+          <input type="text" id="cityInput" class="form-control" placeholder="Ex: Paris, Lyon, Bordeaux…">
+          <div class="form-text">Entrez une ville pour obtenir ses coordonnées automatiquement.</div>
+        </div>
+
+        <div class="row g-2 mb-3">
+          <div class="col">
+            <label class="form-label fw-semibold small">Latitude</label>
+            <input type="number" id="latInput" class="form-control form-control-sm" step="0.0001" placeholder="48.8566">
+          </div>
+          <div class="col">
+            <label class="form-label fw-semibold small">Longitude</label>
+            <input type="number" id="lonInput" class="form-control form-control-sm" step="0.0001" placeholder="2.3522">
+          </div>
+        </div>
+
+        <!-- Villes prédéfinies rapides -->
+        <div class="mb-3">
+          <small class="text-muted fw-semibold">Raccourcis villes :</small><br>
+          <div class="d-flex flex-wrap gap-1 mt-1">
+            {% for city, lat, lon in [
+              ('Paris', 48.8566, 2.3522),
+              ('Lyon', 45.7640, 4.8357),
+              ('Marseille', 43.2965, 5.3698),
+              ('Bordeaux', 44.8378, -0.5792),
+              ('Toulouse', 43.6047, 1.4442),
+              ('Nice', 43.7102, 7.2620),
+              ('Nantes', 47.2184, -1.5536),
+              ('Lille', 50.6292, 3.0573),
+            ] %}
+            <button type="button" class="btn btn-xs btn-outline-secondary"
+                    style="font-size:.72rem;padding:.2rem .5rem"
+                    onclick="setCoords({{ lat }}, {{ lon }}, '{{ city }}')">
+              {{ city }}
+            </button>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div class="row g-2 mb-3">
+          <div class="col">
+            <label class="form-label fw-semibold small">Rayon (mètres)</label>
+            <select id="radiusSelect" class="form-select form-select-sm">
+              <option value="2000">2 km</option>
+              <option value="5000" selected>5 km</option>
+              <option value="10000">10 km</option>
+              <option value="20000">20 km</option>
+            </select>
+          </div>
+          <div class="col">
+            <label class="form-label fw-semibold small">Max résultats</label>
+            <select id="maxSelect" class="form-select form-select-sm">
+              <option value="20">20</option>
+              <option value="50" selected>50</option>
+              <option value="100">100</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-check mb-3">
+          <input class="form-check-input" type="checkbox" id="useGoogleCheck">
+          <label class="form-check-label small" for="useGoogleCheck">
+            Utiliser Google Places API (si clé configurée)
+          </label>
+        </div>
+
+        <button class="btn btn-primary w-100" onclick="startCollection()" id="collectBtn">
+          <i class="bi bi-play-fill"></i> Lancer la collecte
+        </button>
+
+        <div id="collectResult" class="alert mt-3 d-none"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Infos et stats -->
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm mb-3">
+      <div class="card-header bg-white border-0 fw-semibold">
+        <i class="bi bi-info-circle"></i> Infos sources
+      </div>
+      <div class="card-body small">
+        <div class="d-flex gap-3 mb-3">
+          <div class="p-3 rounded-3 flex-fill text-center" style="background:#f0fdf4">
+            <i class="bi bi-map fs-4 text-success d-block"></i>
+            <strong>OpenStreetMap</strong><br>
+            <span class="text-muted">100% gratuit · Pas de clé · Données collaboratives</span>
+          </div>
+          <div class="p-3 rounded-3 flex-fill text-center" style="background:#eff6ff">
+            <i class="bi bi-google fs-4 text-primary d-block"></i>
+            <strong>Google Places</strong><br>
+            <span class="text-muted">Données riche · Clé API requise · Quota mensuel</span>
+          </div>
+        </div>
+
+        <h6 class="fw-semibold">Catégories disponibles</h6>
+        <div class="d-flex flex-wrap gap-1">
+          {% for cat in categories %}
+          <span class="badge bg-light text-dark border">{{ cat }}</span>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-white border-0 fw-semibold">
+        <i class="bi bi-bar-chart"></i> Base actuelle
+      </div>
+      <div class="card-body">
+        <div class="row g-2 text-center">
+          <div class="col-4">
+            <div class="fw-bold fs-4">{{ stats.total_leads }}</div>
+            <div class="text-muted small">Total leads</div>
+          </div>
+          <div class="col-4">
+            <div class="fw-bold fs-4 text-warning">{{ stats.new_leads }}</div>
+            <div class="text-muted small">À enrichir</div>
+          </div>
+          <div class="col-4">
+            <div class="fw-bold fs-4 text-success">{{ stats.enriched_leads }}</div>
+            <div class="text-muted small">Enrichis</div>
+          </div>
+        </div>
+
+        {% if stats.new_leads > 0 %}
+        <button class="btn btn-outline-success btn-sm w-100 mt-3" onclick="runEnrich()">
+          <i class="bi bi-arrow-repeat"></i> Enrichir {{ stats.new_leads }} leads en attente
+        </button>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function setCoords(lat, lon, city) {
+  document.getElementById('latInput').value = lat;
+  document.getElementById('lonInput').value = lon;
+  document.getElementById('cityInput').value = city;
+}
+
+async function startCollection() {
+  const lat = parseFloat(document.getElementById('latInput').value);
+  const lon = parseFloat(document.getElementById('lonInput').value);
+
+  if (!lat || !lon) {
+    showToast('Veuillez saisir des coordonnées ou choisir une ville.', 'warning');
+    return;
+  }
+
+  const btn = document.getElementById('collectBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<i class="bi bi-hourglass-split"></i> Collecte en cours…';
+
+  try {
+    const r = await postJSON('/collect/run', {
+      category: document.getElementById('categorySelect').value,
+      lat, lon,
+      radius_m: document.getElementById('radiusSelect').value,
+      max_leads: document.getElementById('maxSelect').value,
+      use_google: document.getElementById('useGoogleCheck').checked,
+    });
+
+    const div = document.getElementById('collectResult');
+    div.className = 'alert alert-success mt-3';
+    div.textContent = r.message;
+    div.classList.remove('d-none');
+    showToast(r.message);
+  } catch(e) {
+    showToast('Erreur: ' + e.message, 'danger');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="bi bi-play-fill"></i> Lancer la collecte';
+  }
+}
+
+async function runEnrich() {
+  try {
+    const r = await postJSON('/enrich/run');
+    showToast(r.message);
+  } catch(e) { showToast(e.message, 'danger'); }
+}
+</script>
+{% endblock %}

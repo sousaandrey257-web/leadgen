@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center mb-4">
+  <div>
+    <h4 class="mb-0 fw-bold">Dashboard</h4>
+    <p class="text-muted mb-0 small">Vue d'ensemble de vos leads et campagnes</p>
+  </div>
+  <div class="ms-auto d-flex gap-2">
+    <button class="btn btn-sm btn-outline-secondary" onclick="runEnrich()">
+      <i class="bi bi-arrow-repeat"></i> Enrichir les leads
+    </button>
+    <a href="/collect" class="btn btn-sm btn-primary">
+      <i class="bi bi-plus-lg"></i> Collecter des leads
+    </a>
+  </div>
+</div>
+
+<!-- Stats -->
+<div class="row g-3 mb-4">
+  {% set stat_cards = [
+    ('Leads totaux', stats.total_leads, 'bi-people-fill', '#4f46e5', '#ede9fe'),
+    ('Nouveaux', stats.new_leads, 'bi-stars', '#0891b2', '#e0f2fe'),
+    ('Enrichis', stats.enriched_leads, 'bi-check-circle-fill', '#059669', '#d1fae5'),
+    ('Emails / aujourd\'hui', stats.emails_today ~ '/' ~ stats.emails_limit, 'bi-envelope-fill', '#d97706', '#fef3c7'),
+  ] %}
+  {% for label, value, icon, color, bg in stat_cards %}
+  <div class="col-6 col-xl-3">
+    <div class="card stat-card h-100">
+      <div class="card-body d-flex align-items-center gap-3">
+        <div class="icon" style="background:{{ bg }};color:{{ color }}"><i class="bi {{ icon }}"></i></div>
+        <div>
+          <div class="text-muted small">{{ label }}</div>
+          <div class="fw-bold fs-4 lh-1">{{ value }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="row g-3">
+  <!-- Leads récents -->
+  <div class="col-lg-8">
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-white border-0 d-flex align-items-center">
+        <span class="fw-semibold">Leads récents</span>
+        <a href="/leads" class="ms-auto btn btn-sm btn-outline-secondary">Voir tout</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Nom</th><th>Catégorie</th><th>Ville</th><th>Score</th><th>Statut</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for lead in recent_leads %}
+            <tr style="cursor:pointer" onclick="location.href='/leads/{{ lead.id }}'">
+              <td class="fw-medium">{{ lead.name | truncate_text(35) }}</td>
+              <td><span class="text-muted">{{ lead.category or '—' }}</span></td>
+              <td>{{ lead.city or '—' }}</td>
+              <td>
+                <div class="d-flex align-items-center gap-2">
+                  <div class="score-bar flex-grow-1" style="width:60px">
+                    <div class="score-fill" style="width:{{ lead.score * 10 }}%"></div>
+                  </div>
+                  <span class="small text-muted">{{ lead.score }}/10</span>
+                </div>
+              </td>
+              <td>
+                <span class="badge badge-status-{{ lead.status }}">{{ lead.status }}</span>
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="text-center text-muted py-4">
+              Aucun lead. <a href="/collect">Commencer la collecte →</a>
+            </td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Activité emails -->
+  <div class="col-lg-4">
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-white border-0">
+        <span class="fw-semibold">Derniers emails</span>
+      </div>
+      <ul class="list-group list-group-flush">
+        {% for log in recent_logs %}
+        <li class="list-group-item py-2 px-3">
+          <div class="small fw-medium">{{ log.lead.name | truncate_text(30) }}</div>
+          <div class="d-flex justify-content-between">
+            <span class="text-muted" style="font-size:.75rem">{{ log.subject | truncate_text(28) }}</span>
+            <span class="badge {% if log.status == 'sent' %}bg-success{% elif log.status == 'failed' %}bg-danger{% else %}bg-secondary{% endif %} ms-1" style="font-size:.65rem">
+              {{ log.status }}
+            </span>
+          </div>
+        </li>
+        {% else %}
+        <li class="list-group-item text-center text-muted py-4 small">
+          Aucun email envoyé
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+
+    <!-- Quota journalier -->
+    <div class="card border-0 shadow-sm mt-3">
+      <div class="card-body">
+        <div class="d-flex justify-content-between mb-1">
+          <small class="fw-semibold">Quota emails aujourd'hui</small>
+          <small class="text-muted">{{ stats.emails_today }}/{{ stats.emails_limit }}</small>
+        </div>
+        <div class="progress" style="height:8px">
+          <div class="progress-bar {% if stats.emails_today >= stats.emails_limit %}bg-danger{% elif stats.emails_today > stats.emails_limit * 0.7 %}bg-warning{% else %}bg-success{% endif %}"
+               style="width:{{ [stats.emails_today / stats.emails_limit * 100, 100] | min }}%"></div>
+        </div>
+        <small class="text-muted mt-1 d-block">
+          {% if stats.emails_today >= stats.emails_limit %}
+            <i class="bi bi-exclamation-triangle text-danger"></i> Limite atteinte — reprise demain
+          {% else %}
+            {{ stats.emails_limit - stats.emails_today }} envois disponibles
+          {% endif %}
+        </small>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function runEnrich() {
+  try {
+    const r = await postJSON('/enrich/run');
+    showToast(r.message);
+  } catch(e) { showToast(e.message, 'danger'); }
+}
+</script>
+{% endblock %}
